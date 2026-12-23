@@ -10,11 +10,33 @@ import os
 import secrets
 import sqlite3
 from datetime import datetime
+from pathlib import Path
 import streamlit as st
-from google import genai
+try:
+    from dotenv import load_dotenv
+
+    app_dir = Path(__file__).resolve().parent
+    env_file = app_dir / ".env"
+    if not env_file.is_file():
+        nested_env_file = app_dir / "expense_auditor" / ".env"
+        if nested_env_file.is_file():
+            env_file = nested_env_file
+        else:
+            env_file = None
+    load_dotenv(dotenv_path=env_file)
+except ImportError:
+    pass
+
+try:
+    from google import genai
+except ImportError:
+    genai = None
 gemini_api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
-client = genai.Client(api_key=gemini_api_key) if gemini_api_key else None
-from serpapi import GoogleSearch
+client = genai.Client(api_key=gemini_api_key) if gemini_api_key and genai else None
+try:
+    from serpapi import GoogleSearch
+except ImportError:
+    GoogleSearch = None
 
 
 def get_secret(name: str, default: str = "") -> str:
@@ -28,11 +50,6 @@ def get_secret(name: str, default: str = "") -> str:
         pass
     return default
 
-try:
-    from dotenv import load_dotenv
-    load_dotenv()
-except ImportError:
-    pass
 from supabase import create_client
 from sklearn.linear_model import LinearRegression, LogisticRegression
 from sklearn.metrics import accuracy_score, r2_score
@@ -829,6 +846,12 @@ def save_price_log(user_id: int, item_q: str, loc_q: str, source: str, price_num
 
 
 def search_items_anywhere(item_name: str, location_name: str = "Lagos, Nigeria"):
+    if GoogleSearch is None:
+        return [], (
+            "SerpAPI SDK is unavailable. Install google-search-results from "
+            "requirements.txt, then restart."
+        )
+
     api_key = get_secret("SERPAPI_KEY")
     if not api_key:
         return [], "SERPAPI_KEY is not configured."
@@ -1176,6 +1199,11 @@ with tab_ai:
     if st.button("Run AI Analysis", type="primary"):
         if not user_goal.strip():
             st.warning("Please enter what you want the AI to analyze or decide.")
+        elif genai is None:
+            st.error(
+                "Google Gen AI SDK is unavailable. Ensure google-genai is installed "
+                "from requirements.txt, then redeploy."
+            )
         elif "GEMINI_API_KEY" not in st.secrets:
             st.error("Missing GEMINI_API_KEY in Streamlit secrets.")
         else:
